@@ -1,10 +1,10 @@
 "use client"
 
 import { Message } from "@/lib/types"
+import { API_BASE_URL } from "@/lib/api"
 import { useRef, useState } from "react"
 import ChatInputForm from "./ChatInputForm"
 import Header from "./Header"
-import Loading from "./Loading"
 import Messages from "./Messages"
 
 const Chat = () => {
@@ -30,21 +30,33 @@ const Chat = () => {
 
     try {
       setLoading(true)
-      const res = await fetch("http://localhost:5000/chat", {
+      const res = await fetch(`${API_BASE_URL}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userQuery: userMessage }),
       })
 
-      const data = await res.json()
+      const data: { answer?: unknown; message?: string } = await res.json()
+      if (!res.ok) {
+        throw new Error(data.message ?? "The chat request failed.")
+      }
+      if (typeof data.answer !== "string") {
+        throw new Error("The server returned an invalid chat response.")
+      }
+      const answer = data.answer
 
-      setMessages((prev) => [...prev, { role: "system", message: data.answer }])
+      setMessages((prev) => [...prev, { role: "system", message: answer }])
     } catch (err) {
-      setLoading(false)
       console.error("Error fetching reply:", err)
       setMessages((prev) => [
         ...prev,
-        { role: "system", message: "Failed to get response from server." },
+        {
+          role: "system",
+          message:
+            err instanceof Error
+              ? err.message
+              : "Failed to get a response from the server.",
+        },
       ])
     } finally {
       setLoading(false)

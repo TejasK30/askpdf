@@ -16,12 +16,16 @@ import { getVectoreStore } from "../utils/vectorstore"
 
 export const chat = async (req: Request, res: Response): Promise<any> => {
   try {
-    // Extract the user query
     const { userQuery } = req.body
 
-    if (!userQuery || typeof userQuery !== "string") {
+    if (
+      typeof userQuery !== "string" ||
+      userQuery.trim().length === 0 ||
+      userQuery.length > 4000
+    ) {
       return res.status(400).json({ message: "Invalid user query." })
     }
+    const query = userQuery.trim()
 
     // Initialize Gemini model
     const model = new ChatGoogleGenerativeAI({
@@ -39,7 +43,7 @@ export const chat = async (req: Request, res: Response): Promise<any> => {
     const retriever = vectorStore.asRetriever({ k: 2 })
 
     // Retrieve top matching documents based on user query
-    const docs = await retriever.invoke(userQuery)
+    const docs = await retriever.invoke(query)
 
     // extract page content from the retrieved documents
     const context = docs.map((doc) => doc.pageContent)
@@ -64,11 +68,23 @@ export const chat = async (req: Request, res: Response): Promise<any> => {
         ${context.join("\n\n")}
         `,
       ],
-      ["user", userQuery],
+      ["user", query],
     ])
 
-    // Return the generated response
-    return res.status(200).json(response.content)
+    const answer =
+      typeof response.content === "string"
+        ? response.content
+        : response.content
+            .map((part) =>
+              typeof part === "string"
+                ? part
+                : "text" in part && typeof part.text === "string"
+                  ? part.text
+                  : "",
+            )
+            .join("")
+
+    return res.status(200).json({ answer })
   } catch (error) {
     // error handling
     console.error("Chat route error:", error)
