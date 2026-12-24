@@ -1,24 +1,43 @@
 import { Queue } from "bullmq"
 import { Request, Response } from "express"
+import fs from "fs/promises"
+import { getQueueConnection } from "../config/queue.config"
 
-const queue = new Queue("file-upload-queue")
+const queue = new Queue("file-upload-queue", {
+  connection: getQueueConnection(),
+})
 
-// controller to handle file upload
 export const fileUploadController = async (
   req: Request,
   res: Response
-): Promise<any> => {
-  try {
-    // add job to queue
-    await queue.add("file-ready", {
-      filename: req.file?.originalname,
-      destination: req.file?.destination,
-      path: req.file?.path,
-    })
+): Promise<void> => {
+  const file = req.file
+  if (!file) {
+    res.status(400).json({ message: "Select a PDF file to upload." })
+    return
+  }
 
-    return res.json({ message: "uploaded" })
+  try {
+    const job = await queue.add(
+      "file-ready",
+      { filename: file.originalname, path: file.path },
+      {
+        attempts: 3,
+        backoff: { type: "exponential", delay: 2000 },
+      },
+    )
+
+    res.status(202).json({
+      message: "Upload accepted and queued for processing.",
+      jobId: job.id,
+    })
   } catch (error) {
-    console.log(error)
-    return res.status(500).json({ message: "Internal server error" })
+    console.error("Could not queue uploaded PDF:", error)
+    try {
+      await fs.unlink(file.path)
+    } catch (cleanupError) {
+      console.error("Could not remove unqueued upload:", cleanupError)
+    }
+    res.status(503).json({ message: "Could not queue the PDF. Please retry." })
   }
 }

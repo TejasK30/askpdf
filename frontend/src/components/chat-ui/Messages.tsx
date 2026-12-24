@@ -1,10 +1,51 @@
 "use client"
 import { Message } from "@/lib/types"
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import Loading from "./Loading"
 import ReactMarkdown from "react-markdown"
-import { Prism as SyntaxHighlighter } from "react-syntax-highlighter"
-import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism"
+import SyntaxHighlighter from "react-syntax-highlighter/dist/esm/light"
+import javascript from "react-syntax-highlighter/dist/esm/languages/hljs/javascript"
+import typescript from "react-syntax-highlighter/dist/esm/languages/hljs/typescript"
+import json from "react-syntax-highlighter/dist/esm/languages/hljs/json"
+import python from "react-syntax-highlighter/dist/esm/languages/hljs/python"
+import bash from "react-syntax-highlighter/dist/esm/languages/hljs/bash"
+import css from "react-syntax-highlighter/dist/esm/languages/hljs/css"
+import xml from "react-syntax-highlighter/dist/esm/languages/hljs/xml"
+import markdown from "react-syntax-highlighter/dist/esm/languages/hljs/markdown"
+import diff from "react-syntax-highlighter/dist/esm/languages/hljs/diff"
+import atomOneDark from "react-syntax-highlighter/dist/esm/styles/hljs/atom-one-dark"
+
+const languageAliases: Record<string, string> = {
+  js: "javascript",
+  jsx: "javascript",
+  ts: "typescript",
+  tsx: "typescript",
+  py: "python",
+  sh: "bash",
+  shell: "bash",
+  html: "xml",
+}
+const supportedLanguages = new Set([
+  "javascript",
+  "typescript",
+  "json",
+  "python",
+  "bash",
+  "css",
+  "xml",
+  "markdown",
+  "diff",
+])
+
+SyntaxHighlighter.registerLanguage("javascript", javascript)
+SyntaxHighlighter.registerLanguage("typescript", typescript)
+SyntaxHighlighter.registerLanguage("json", json)
+SyntaxHighlighter.registerLanguage("python", python)
+SyntaxHighlighter.registerLanguage("bash", bash)
+SyntaxHighlighter.registerLanguage("css", css)
+SyntaxHighlighter.registerLanguage("xml", xml)
+SyntaxHighlighter.registerLanguage("markdown", markdown)
+SyntaxHighlighter.registerLanguage("diff", diff)
 
 interface Props {
   messages: Message[]
@@ -17,7 +58,7 @@ const Messages = ({ messages, messagesEndRef, loading }: Props) => {
     if (messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior: "smooth" })
     }
-  }, [messages])
+  }, [messages, messagesEndRef])
 
   return (
     <div className="flex-1 overflow-y-auto px-5 sm:px-30 py-4 space-y-4 flex flex-col">
@@ -35,19 +76,22 @@ const Messages = ({ messages, messagesEndRef, loading }: Props) => {
           >
             <ReactMarkdown
               components={{
-                code: ({ inline, className, children, ...props }: any) => {
+                code: ({ className, children, ...props }) => {
                   const match = /language-(\w+)/.exec(className || "")
-                  return !inline && match ? (
+                  const requestedLanguage = match?.[1].toLowerCase()
+                  const language = requestedLanguage
+                    ? languageAliases[requestedLanguage] ?? requestedLanguage
+                    : undefined
+                  return language && supportedLanguages.has(language) ? (
                     <SyntaxHighlighter
-                      style={oneDark}
-                      language={match[1]}
+                      style={atomOneDark}
+                      language={language}
                       PreTag="div"
                       customStyle={{
                         borderRadius: "0.5rem",
                         padding: "1rem",
                         fontSize: "0.875rem",
                       }}
-                      {...props}
                     >
                       {String(children).replace(/\n$/, "")}
                     </SyntaxHighlighter>

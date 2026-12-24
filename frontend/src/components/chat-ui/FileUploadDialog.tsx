@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { API_BASE_URL } from "@/lib/api"
 import { Upload } from "lucide-react"
 import { Button } from "../ui/button"
 import {
@@ -17,16 +18,18 @@ export default function FileUploadDialog() {
   const [open, setOpen] = useState(false)
   const [file, setFile] = useState<File | null>(null)
   const [status, setStatus] = useState<{ message: string; success?: boolean }>()
+  const [uploading, setUploading] = useState(false)
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0]
     setStatus(undefined)
-    if (selectedFile?.type === "application/pdf") {
+    if (selectedFile?.name.toLowerCase().endsWith(".pdf")) {
       setFile(selectedFile)
     } else {
       setStatus({ message: "Select a valid PDF file!", success: false })
       setFile(null)
     }
+    e.target.value = ""
   }
 
   const handleFileUpload = async () => {
@@ -43,17 +46,32 @@ export default function FileUploadDialog() {
     const formData = new FormData()
     formData.set("file", file)
 
-    const res = await fetch("http://localhost:5000/upload", {
-      method: "POST",
-      body: formData,
-    })
+    setUploading(true)
+    setStatus(undefined)
+    try {
+      const res = await fetch(`${API_BASE_URL}/upload`, {
+        method: "POST",
+        body: formData,
+      })
+      const data: { message?: string } = await res.json()
+      if (!res.ok) {
+        throw new Error(data.message ?? "Upload failed.")
+      }
 
-    if (res.ok) {
-      setStatus({ message: "Uploaded successfully!", success: true })
+      setStatus({
+        message: data.message ?? "Upload queued for processing.",
+        success: true,
+      })
       setFile(null)
-      setOpen(false)
-    } else {
-      setStatus({ message: "Upload failed.", success: false })
+    } catch (error) {
+      console.error("PDF upload failed:", error)
+      setStatus({
+        message:
+          error instanceof Error ? error.message : "PDF upload failed.",
+        success: false,
+      })
+    } finally {
+      setUploading(false)
     }
   }
 
@@ -78,7 +96,12 @@ export default function FileUploadDialog() {
           <Label className="text-lg font-semibold">
             Choose a file to chat with:
           </Label>
-          <Input type="file" accept=".pdf" onChange={handleFileChange} />
+          <Input
+            type="file"
+            accept=".pdf,application/pdf"
+            disabled={uploading}
+            onChange={handleFileChange}
+          />
           {file && (
             <div className="text-sm text-gray-700">
               <p>
@@ -102,9 +125,10 @@ export default function FileUploadDialog() {
           )}
           <Button
             onClick={handleFileUpload}
+            disabled={!file || uploading}
             className="bg-indigo-500 hover:bg-indigo-700"
           >
-            Upload PDF
+            {uploading ? "Uploading..." : "Upload PDF"}
           </Button>
         </div>
       </DialogContent>

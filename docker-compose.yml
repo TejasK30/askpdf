@@ -1,10 +1,91 @@
 services:
   valkey:
-    image: valkey/valkey
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
     ports:
-      - 6379:6379
+      - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
+    volumes:
+      - valkey_data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   qdrant:
-    image: qdrant/qdrant
+    image: qdrant/qdrant:latest
+    restart: unless-stopped
     ports:
-      - 6333:6333
+      - "127.0.0.1:${QDRANT_PORT:-6333}:6333"
+      - "127.0.0.1:${QDRANT_GRPC_PORT:-6334}:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  api:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      REDIS_HOST: valkey
+      REDIS_PORT: 6379
+      FRONTEND_ORIGIN: http://localhost:3000,http://127.0.0.1:3000
+    ports:
+      - "127.0.0.1:${API_PORT:-5001}:5000"
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      valkey:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:5000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  worker:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    command: ["pnpm", "worker"]
+    env_file:
+      - ./backend/.env
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      REDIS_HOST: valkey
+      REDIS_PORT: 6379
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      valkey:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: "http://localhost:${API_PORT:-5001}"
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  valkey_data:
+  qdrant_data:
+  uploads:
